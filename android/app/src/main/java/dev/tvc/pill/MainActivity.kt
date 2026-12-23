@@ -131,6 +131,8 @@ class MainActivity : Activity() {
     val name = words("", 32f, WHITE, display).apply { gravity = Gravity.CENTER; ViewCompat.setAccessibilityHeading(this, true) }
     val state = words("").apply { gravity = Gravity.CENTER }
     val use = press("", WHITE, 0xFF1A1430.toInt()) { apply(shown) }
+    val power = toggle("Pill is on", store.on) { store.on = it; refresh() }
+    val tools = press("Position, size and alerts", 0, WHITE) { settings() }
     val finish = press("Finish setup to see your pill", 0, WHITE) { skipped = false; show() }
     val caps = THEMES.map { t -> CapsuleView(this@MainActivity, t).apply { isClickable = true; isFocusable = true; setOnClickListener { stage(t) } } }
     val prices = THEMES.map { words("", 16f).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO } }
@@ -140,7 +142,7 @@ class MainActivity : Activity() {
     init {
       val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }; val side = dp(26)
       fun add(v: View, top: Int) = col.addView(v, lp(-1, top).apply { marginStart = side; marginEnd = side })
-      add(name, 0); add(state, 6); add(use, 20); add(finish, 12)
+      add(name, 0); add(state, 6); add(use, 20); add(finish, 12); add(power, 18); add(tools, 10)
       val row = LinearLayout(this@MainActivity).apply { setPadding(dp(18), 0, dp(18), 0) }
       THEMES.forEachIndexed { i, t -> row.addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(6), 0, dp(6), 0)
         addView(caps[i], lp(-2)); addView(words(t.name, 16f, WHITE).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(-2, 8)); addView(prices[i]) }) }
@@ -151,7 +153,8 @@ class MainActivity : Activity() {
 
     fun refresh() { val e = store.entitlement
       name.text = shown.name; val on = store.activeTheme().id == shown.id; val live = overlayOk && readingOk
-      state.text = when { on && live -> "On your screen now"; on -> "Chosen for your pill"; e.canUse(shown) -> "Ready to use"; else -> "Part of the ${PACK_NAMES[shown.packId]}" }
+      power.text = if (store.on) "Pill is on" else "Pill is off"; power.isChecked = store.on; power.visibility = if (live) View.VISIBLE else View.GONE; tools.visibility = power.visibility
+      state.text = when { on && live && !store.on -> "Switched off"; on && live -> "On your screen now"; on -> "Chosen for your pill"; e.canUse(shown) -> "Ready to use"; else -> "Part of the ${PACK_NAMES[shown.packId]}" }
       use.text = if (e.canUse(shown)) "Use ${shown.name}" else "Unlock ${shown.name}"; use.visibility = if (on) View.GONE else View.VISIBLE
       finish.visibility = if (live) View.GONE else View.VISIBLE
       THEMES.forEachIndexed { i, t -> val cost = when { t.packId == null -> "Free"; e.canUse(t) -> "Yours"; else -> billing.price(t.packId) ?: "₹99" }
@@ -160,6 +163,26 @@ class MainActivity : Activity() {
       pro.text = "Get Pro for ${billing.price(PRO_ID) ?: "₹199"}"; pro.visibility = if (e.pro) View.GONE else View.VISIBLE
       note.text = billing.message.orEmpty(); note.visibility = if (billing.message == null) View.GONE else View.VISIBLE }
   }
+
+  private fun toggle(s: String, start: Boolean, go: (Boolean) -> Unit) = Switch(this).apply { text = s; textSize = 18f; setTextColor(WHITE); isChecked = start; minHeight = dp(52)
+    setOnCheckedChangeListener { v, c -> if (v.isPressed || v.isAccessibilityFocused) go(c) } }
+
+  /** Every change shows on the real pill at once. */
+  private fun settings() = sheet("Your pill") { _, add ->
+    fun slide(label: String, from: Int, to: Int, now: Int, left: String, right: String, go: (Int) -> Unit) {
+      add(words(label, 17f, WHITE), 18)
+      val bar = SeekBar(this).apply { max = to - from; progress = now - from; contentDescription = "$label, $left to $right"; minimumHeight = dp(48)
+        progressTintList = ColorStateList.valueOf(WHITE); thumbTintList = ColorStateList.valueOf(WHITE); progressBackgroundTintList = ColorStateList.valueOf(SOFT)
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar, v: Int, user: Boolean) { if (user) go(v + from) }
+          override fun onStartTrackingTouch(b: SeekBar) {}; override fun onStopTrackingTouch(b: SeekBar) {} }) }
+      add(bar, 0) }
+    slide("Up and down", -30, 60, store.dy, "higher", "lower") { store.dy = it }
+    slide("Left and right", -120, 120, store.dx, "left", "right") { store.dx = it }
+    slide("Size", 80, 130, store.size, "smaller", "bigger") { store.size = it }
+    add(toggle("Payments received", store.payments) { store.payments = it }, 14)
+    add(toggle("Live cricket scores", store.scores) { store.scores = it }, 4)
+    add(press("Try it", WHITE, 0xFF1A1430.toInt()) { store.on = true; home?.refresh(); store.tryIt() }, 18)
+    add(press("Back to the camera", 0, WHITE) { store.dx = 0; store.dy = 0; store.size = 100; Toast.makeText(this, "Position and size reset", Toast.LENGTH_SHORT).show() }, 10) }
 
   /** Put a theme on the stage: the weather changes with it. */
   private fun stage(t: PillTheme) { if (t.id == shown.id) return
@@ -178,5 +201,6 @@ class MainActivity : Activity() {
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(26), dp(34), dp(26), dp(34))
       background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(g.near, g.ground)).apply { val r = dp(40).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) } }
     col.addView(words(title, 24f, WHITE, display).apply { ViewCompat.setAccessibilityHeading(this, true) }); fill(d) { v, top -> col.addView(v, lp(-1, top)) }
-    d.setContentView(col); (col.parent as? ViewGroup)?.setBackgroundColor(Color.TRANSPARENT); d.show() }
+    d.setContentView(ScrollView(this).apply { addView(col) }); (d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet))?.setBackgroundColor(Color.TRANSPARENT)
+    d.window?.setDimAmount(.25f); d.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED; d.show() }
 }

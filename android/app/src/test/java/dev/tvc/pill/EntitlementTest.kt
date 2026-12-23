@@ -36,3 +36,8 @@ class ThemeSpecTest {
     .map { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }.let { 0.2126 * it[0] + 0.7152 * it[1] + 0.0722 * it[2] }
   private fun contrast(a: Int, b: Int) = (maxOf(lum(a), lum(b)) + 0.05) / (minOf(lum(a), lum(b)) + 0.05)
 }
+
+class PlacementTest {
+  // Whichever side is longer, both halves end up equal, so the camera sits in the middle.
+  @Test fun cameraGapIsCentred() = listOf(40 to 90, 90 to 40, 55 to 55).forEach { (l, r) -> val (a, b) = sidePads(l, r, 14); assertEquals(a + l, b + r); assertEquals(14, minOf(a, b)) }
+}
