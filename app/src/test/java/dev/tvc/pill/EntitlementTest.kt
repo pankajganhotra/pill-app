@@ -20,3 +20,17 @@ class EntitlementTest {
   @Test fun unknownProductsIgnored() { assertEquals(emptySet<String>(), Entitlement.from(listOf(p("other"))).owned) }
   @Test fun twoPacksOwnBoth() { val e = Entitlement.from(listOf(p(PACK_1), p(PACK_2))); assertTrue(e.canUse(gulal)); assertTrue(e.canUse(arcade)) }
 }
+
+class ThemeSpecTest {
+  // Saved selections and Play packs key on these ids, so the TVC-194 redesign must keep them.
+  @Test fun idsAndPacksUnchanged() {
+    assertEquals(listOf("obsidian", "chai", "monsoon", "mint", "gulal", "arcade"), THEMES.map { it.id })
+    assertEquals(listOf(null, null, null, null, PACK_1, PACK_2), THEMES.map { it.packId })
+  }
+  @Test fun textReadsOnEveryTheme() = THEMES.forEach { t ->
+    // fg against the darker/lighter end of the background, both opaque.
+    listOfNotNull(t.bg, t.bg2).forEach { bg -> assertTrue("${t.id} contrast", contrast(t.fg, bg or 0xFF000000.toInt()) >= 4.5) } }
+  private fun lum(c: Int) = listOf(16, 8, 0).map { ((c shr it) and 0xFF) / 255.0 }
+    .map { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }.let { 0.2126 * it[0] + 0.7152 * it[1] + 0.0722 * it[2] }
+  private fun contrast(a: Int, b: Int) = (maxOf(lum(a), lum(b)) + 0.05) / (minOf(lum(a), lum(b)) + 0.05)
+}
