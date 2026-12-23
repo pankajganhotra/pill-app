@@ -46,7 +46,7 @@ class MainActivity : Activity() {
   private var home: Home? = null
 
   override fun onCreate(b: Bundle?) { super.onCreate(b)
-    WindowCompat.setDecorFitsSystemWindows(window, false)
+    WindowCompat.setDecorFitsSystemWindows(window, false); window.isNavigationBarContrastEnforced = false
     store = Store(this); shown = store.activeTheme(); skipped = b?.getBoolean("skipped") ?: false
     billing = BillingManager(this, store) { home?.refresh() } }
   override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean("skipped", skipped) }
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
       addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
     big.scaleX = 1.55f; big.scaleY = 1.55f; big.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     val tall = (resources.displayMetrics.heightPixels * share).toInt()
-    (big.layoutParams as FrameLayout.LayoutParams).topMargin = (tall * .27f).toInt()
+    (big.layoutParams as FrameLayout.LayoutParams).topMargin = (tall * .33f).toInt()
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(sky, LinearLayout.LayoutParams(-1, tall)); addView(body, LinearLayout.LayoutParams(-1, -2)) }
     page = ScrollView(this).apply { addView(col); isFillViewport = true; setBackgroundColor(scene.scene.ground); isVerticalScrollBarEnabled = false }
     ViewCompat.setOnApplyWindowInsetsListener(page) { _, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -107,15 +107,17 @@ class MainActivity : Activity() {
     add(words(if (n == 0) "Pill lives beside your camera, above whatever app is open. Android calls this “Display over other apps”."
       else "Pill reads your notifications to spot payments and live scores. Everything is read on this phone. Nothing is saved, sent or shared."), 12)
     add(press(if (n == 0) "Allow display over apps" else "Allow notification access", WHITE, 0xFF1A1430.toInt()) { ask(n) }, 24)
-    add(press("Switch greyed out?", 0, WHITE) { help() }, 12)
+    if (!fromPlay) add(press("Switch greyed out?", 0, WHITE) { help() }, 12)
     add(press("Look around first", Color.TRANSPARENT, SOFT) { skipped = true; show() }.apply { background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null) }, 4)
-    screen(.50f, col) }
+    screen(.55f, col) }
 
   private fun ask(n: Int) {
     val exact = if (n == 0) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
       else Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString())
     runCatching { startActivity(exact) }.onFailure { // some phones only have the list screens
       runCatching { startActivity(Intent(if (n == 0) Settings.ACTION_MANAGE_OVERLAY_PERMISSION else Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } } }
+
+  private val fromPlay get() = runCatching { packageManager.getInstallSourceInfo(packageName).installingPackageName }.getOrNull() == "com.android.vending"
 
   /** Android locks both switches for apps installed from a file until the user allows "restricted settings". */
   private fun help() = sheet("Unlock the switch") { d, add ->
@@ -141,7 +143,7 @@ class MainActivity : Activity() {
       add(name, 0); add(state, 6); add(use, 20); add(finish, 12)
       val row = LinearLayout(this@MainActivity).apply { setPadding(dp(18), 0, dp(18), 0) }
       THEMES.forEachIndexed { i, t -> row.addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(6), 0, dp(6), 0)
-        addView(caps[i]); addView(words(t.name, 16f, WHITE).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(-2, 8)); addView(prices[i]) }) }
+        addView(caps[i], lp(-2)); addView(words(t.name, 16f, WHITE).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(-2, 8)); addView(prices[i]) }) }
       col.addView(HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(row) }, lp(-1, 34))
       add(words("Pill Pro", 24f, WHITE, display).apply { gravity = Gravity.CENTER }, 40); add(proLine, 8); add(pro, 18); add(note, 14)
       add(press("Restore purchases", 0, WHITE) { billing.sync(); Toast.makeText(this@MainActivity, "Checking Google Play…", Toast.LENGTH_SHORT).show() }, 14)

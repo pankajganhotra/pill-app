@@ -12,6 +12,7 @@ calm 0; open; sees "Allow display over apps"; snap 1-overlay
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell input keyevent HOME; open; sees "Allow notification access"; snap 2-reading
 adb shell cmd notification allow_listener $P/dev.tvc.pill.PillListener; adb shell input keyevent HOME; open; sees "On your screen now"; snap 3-home
 adb shell input swipe 500 1900 500 700 300; sleep 1; sees "Get Pro for"; snap 4-pro
+adb shell input swipe 900 1100 100 1100 300; sleep 1; snap 4b-capsules
 adb shell input keyevent HOME; sleep 1
 adb shell "cmd notification post -t Bank pay 'Rs.500 received from Asha'"; sleep 2; snap 5-live-pill
 adb shell dumpsys window windows | grep -E "ty=APPLICATION_OVERLAY" >/dev/null || { echo "pill window missing"; exit 1; }
