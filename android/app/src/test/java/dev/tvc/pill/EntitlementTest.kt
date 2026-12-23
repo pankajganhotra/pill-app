@@ -27,6 +27,8 @@ class ThemeSpecTest {
     assertEquals(listOf("obsidian", "chai", "monsoon", "mint", "gulal", "arcade"), THEMES.map { it.id })
     assertEquals(listOf(null, null, null, null, PACK_1, PACK_2), THEMES.map { it.packId })
   }
+  @Test fun everyThemeHasAScene() = THEMES.forEach { t -> val s = sceneOf(t)
+    assertTrue("${t.id} page contrast", contrast(0xFFFFFFFF.toInt(), s.ground) >= 7) }
   @Test fun textReadsOnEveryTheme() = THEMES.forEach { t ->
     // fg against the darker/lighter end of the background, both opaque.
     listOfNotNull(t.bg, t.bg2).forEach { bg -> assertTrue("${t.id} contrast", contrast(t.fg, bg or 0xFF000000.toInt()) >= 4.5) } }
