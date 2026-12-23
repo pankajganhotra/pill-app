@@ -15,10 +15,10 @@ adb shell input swipe 500 1900 500 700 300; sleep 1; sees "Get Pro for"; snap 4-
 adb shell input swipe 900 1100 100 1100 300; sleep 1; snap 4b-capsules
 adb shell input keyevent HOME; sleep 1
 adb shell "cmd notification post -t Bank pay 'Rs.500 received from Asha'"; sleep 2; snap 5-live-pill
-adb shell dumpsys window windows | grep -E "ty=APPLICATION_OVERLAY" >/dev/null || { echo "pill window missing"; exit 1; }
+adb shell dumpsys window windows | grep "package=$P appop=SYSTEM_ALERT_WINDOW" >/dev/null || { echo "pill window missing"; exit 1; }
 adb shell settings put global animator_duration_scale 0; adb shell dumpsys window displays | grep -oE "boundingRectTop=[^)]*\)" | head -1 || true
 tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true; local b; b=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -F "text=\"$1\"" | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' '); set -- $b; [ $# = 4 ] || { snap missing; echo "CANNOT TAP"; exit 1; }; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
-pill() { adb shell dumpsys window windows | grep -c "ty=APPLICATION_OVERLAY" || true; }
+pill() { adb shell dumpsys window windows | grep -c "package=$P appop=SYSTEM_ALERT_WINDOW" || true; }
 open; sees "Pill is on"; tap "Position, size and alerts"; sees "Up and down"; snap 6-settings; tap "Try it"; snap 7-try
 adb shell input keyevent BACK; sleep 1; sees "Pill is on"; tap "Pill is on"; sees "Pill is off"; snap 8-off; [ "$(pill)" = 0 ] || { echo "pill still there when off"; exit 1; }
 tap "Pill is off"; sees "Pill is on"; [ "$(pill)" != 0 ] || { echo "pill did not come back"; exit 1; }
