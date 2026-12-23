@@ -1,0 +1,17 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+// Release signing: PILL_KEYSTORE + PILL_KS_PASS env (upload key, ~/.tvc/keys/pill). Unset = unsigned release.
+def ks = System.getenv('PILL_KEYSTORE')
+android {
+ namespace 'dev.tvc.pill'; compileSdk 36
+ defaultConfig { applicationId 'in.co.thevibecoder.pill'; minSdk 30; targetSdk 36; versionCode 1; versionName '1.0.0' }
+ signingConfigs { release { if (ks) { storeFile file(ks); storePassword System.getenv('PILL_KS_PASS'); keyAlias 'upload'; keyPassword System.getenv('PILL_KS_PASS') } } }
+ buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+   if (ks) signingConfig signingConfigs.release } }
+ compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+ kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+ implementation 'com.android.billingclient:billing:8.3.0'
+ implementation 'com.google.android.material:material:1.12.0'
+ testImplementation 'junit:junit:4.13.2'
+}
