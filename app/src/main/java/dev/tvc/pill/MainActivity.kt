@@ -47,10 +47,14 @@ class MainActivity : Activity() {
     setup.addView(button("Allow notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
     root.addView(setup)
 
-    val pt = themeById(previewId); val pv = TextView(this).apply { gravity = Gravity.CENTER }
-    stylePill(pv, pt, "₹500 received", true); pv.textSize = 18f
+    // Both states side by side: resting (collapsed) and with a live event (expanded).
+    val pt = themeById(previewId)
     root.addView(text("Preview: ${pt.name}", 16f, bold = true).apply { setPadding(0, dp(20), 0, dp(8)) })
-    root.addView(pv, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+    root.addView(LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+      addView(TextView(context).also { stylePill(it, pt, "", false) })
+      addView(TextView(context).also { stylePill(it, pt, "₹500 received", true) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+    }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
     root.addView(button(if (store.selectedId == pt.id) "Applied" else "Apply theme") { apply(pt) }.apply { isEnabled = store.selectedId != pt.id })
 
     root.addView(text("Themes", 20f, bold = true).apply { setPadding(0, dp(24), 0, 0) })
