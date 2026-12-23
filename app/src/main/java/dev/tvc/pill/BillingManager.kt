@@ -6,7 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import com.android.billingclient.api.*
 
-/** Play Billing 7: query details, launch flow, acknowledge, pending, reconnect, restore (queryPurchasesAsync). */
+/** Play Billing 8: query details, launch flow, acknowledge, pending, reconnect, restore (queryPurchasesAsync). */
 class BillingManager(ctx: Context, private val store: Store, private val onChange: () -> Unit) : PurchasesUpdatedListener {
   var details: Map<String, ProductDetails> = emptyMap(); private set
   var message: String? = null; private set
@@ -28,8 +28,8 @@ class BillingManager(ctx: Context, private val store: Store, private val onChang
 
   private fun loadDetails() {
     val ps = ALL_PRODUCT_IDS.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.INAPP).build() }
-    client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(ps).build()) { r, list ->
-      if (r.responseCode == BillingClient.BillingResponseCode.OK) { details = list.associateBy { it.productId }; h.post(onChange) } } }
+    client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(ps).build()) { r, res ->
+      if (r.responseCode == BillingClient.BillingResponseCode.OK) { details = res.productDetailsList.associateBy { it.productId }; h.post(onChange) } } }
 
   fun price(id: String) = details[id]?.oneTimePurchaseOfferDetails?.formattedPrice
 
@@ -47,7 +47,7 @@ class BillingManager(ctx: Context, private val store: Store, private val onChang
 
   override fun onPurchasesUpdated(r: BillingResult, list: MutableList<Purchase>?) {
     when (r.responseCode) {
-      BillingClient.BillingResponseCode.OK -> list?.let { apply(it) }
+      BillingClient.BillingResponseCode.OK -> sync() // [list] holds only the new purchase; apply() needs all of them
       BillingClient.BillingResponseCode.USER_CANCELED -> {}
       BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> sync()
       else -> say("Purchase failed (${r.responseCode})") } }

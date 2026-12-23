@@ -11,6 +11,8 @@ class Store(ctx: Context) {
   var selectedId: String
     get() = p.getString("theme", DEFAULT_THEME.id)!!
     set(v) { p.edit().putString("theme", v).apply() }
+  fun listen(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = p.registerOnSharedPreferenceChangeListener(l)
+  fun unlisten(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = p.unregisterOnSharedPreferenceChangeListener(l)
   /** Selected theme, falling back to the default if no longer entitled (e.g. refund). */
   fun activeTheme(): PillTheme = themeById(selectedId).let { if (entitlement.canUse(it)) it else DEFAULT_THEME }
 }

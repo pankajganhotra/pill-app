@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.view.Gravity
@@ -18,14 +19,15 @@ class PillListener : NotificationListenerService() {
   private lateinit var store: Store
   private val h = Handler(Looper.getMainLooper())
   private val collapse = Runnable { render("", false) }
+  private val onPrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> h.post(collapse) } // new theme or refund
 
   private fun parse(t: String): String? {
     Regex("""(?i)(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d+)?).*(?:received|credited)""").find(t)?.let { return "₹${it.groupValues[1]} received" }
     Regex("""\b(\d{1,3}/\d{1,2})\b.*\b(?:overs?|ov)\b""", RegexOption.IGNORE_CASE).find(t)?.let { return "🏏 ${it.groupValues[1]}" }
     return null }
 
-  override fun onListenerConnected() { store = Store(this); h.post { render("", false) } }
-  override fun onListenerDisconnected() { h.post { pill?.let { runCatching { wm.removeView(it) } }; pill = null } }
+  override fun onListenerConnected() { store = Store(this); store.listen(onPrefs); h.post { render("", false) } }
+  override fun onListenerDisconnected() { if (::store.isInitialized) store.unlisten(onPrefs); h.removeCallbacks(collapse); h.post { pill?.let { runCatching { wm.removeView(it) } }; pill = null } }
 
   override fun onNotificationPosted(sbn: StatusBarNotification) {
     val e = sbn.notification.extras
@@ -48,6 +50,7 @@ class PillListener : NotificationListenerService() {
     wm.addView(v, lp); pill = v; return v }
 
   private fun render(s: String, expanded: Boolean) {
+    if (!Settings.canDrawOverlays(this)) return // addView would crash the service
     if (!::store.isInitialized) store = Store(this)
     stylePill(ensurePill(), store.activeTheme(), s, expanded) }
 }

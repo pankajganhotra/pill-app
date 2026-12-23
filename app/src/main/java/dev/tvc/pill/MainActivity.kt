@@ -36,7 +36,7 @@ class MainActivity : Activity() {
 
   private fun render() {
     val ent = store.entitlement
-    val sv = ScrollView(this); root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(32), dp(20), dp(32)) }
+    val sv = ScrollView(this).apply { fitsSystemWindows = true }; root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(32), dp(20), dp(32)) }
     sv.addView(root); setContentView(sv)
     root.addView(text("Pill", 32f, bold = true))
     root.addView(text("Live notification pill under your camera. Scores, UPI and more, parsed on your phone.", 16f, 0xFFB4B7C2.toInt()))

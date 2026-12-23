@@ -1,4 +1,4 @@
-# Pill (dev.tvc.pill)
+# Pill (in.co.thevibecoder.pill)
 Notification pill under the camera. NotificationListenerService + TYPE_APPLICATION_OVERLAY only; no AccessibilityService; parsing on-device.
 
 ## Billing
