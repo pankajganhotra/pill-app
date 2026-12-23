@@ -1,85 +1,180 @@
 package dev.tvc.pill
 
+import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.transition.ChangeBounds
+import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.*
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
+
+private const val WHITE = 0xFFFFFFFF.toInt()
+private const val SOFT = 0xE0FFFFFF.toInt()
+/** What the big pill acts out: words from real alerts it can read. Empty = resting. */
+private val EVENTS = listOf("₹500 received", "", "🏏 142/3", "")
 
 class MainActivity : Activity() {
   private lateinit var store: Store
   private lateinit var billing: BillingManager
-  private lateinit var root: LinearLayout
-  private var previewId: String? = null   // locked or unlocked theme being previewed
+  private val display by lazy { Typeface.Builder(assets, "unbounded.ttf").setFontVariationSettings("'wght' 620").build() ?: Typeface.DEFAULT_BOLD }
+  private var shown = DEFAULT_THEME      // theme on the stage, locked or not
+  private var skipped = false            // "Look around first" on the setup steps
+  private var beat = 0
+  // the current screen
+  private var step = -1                  // 0, 1 = setup steps; 2 = home
+  private lateinit var page: ScrollView
+  private lateinit var scene: SceneView
+  private lateinit var sky: FrameLayout
+  private lateinit var big: TextView
+  private var home: Home? = null
 
   override fun onCreate(b: Bundle?) { super.onCreate(b)
-    store = Store(this); previewId = store.selectedId
-    billing = BillingManager(this, store) { render() }
-    render() }
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    store = Store(this); shown = store.activeTheme(); skipped = b?.getBoolean("skipped") ?: false
+    billing = BillingManager(this, store) { home?.refresh() } }
+  override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean("skipped", skipped) }
   override fun onStart() { super.onStart(); billing.start() }  // queryPurchasesAsync on every start
-  override fun onResume() { super.onResume(); render() }
+  override fun onResume() { super.onResume(); store.poke(); show(); page.postDelayed(tick, 1200) }
+  override fun onPause() { page.removeCallbacks(tick); super.onPause() }
   override fun onDestroy() { billing.end(); super.onDestroy() }
 
+  private val overlayOk get() = Settings.canDrawOverlays(this)
+  private val listener get() = ComponentName(this, PillListener::class.java)
+  private val readingOk get() = getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(listener)
+
+  /** First missing permission first, then home. Runs again each time the user comes back from Settings. */
+  private fun show() {
+    val want = when { skipped || (overlayOk && readingOk) -> 2; !overlayOk -> 0; else -> 1 }
+    if (want == step) { home?.refresh(); return }
+    step = want; if (want == 2) home = Home() else { home = null; setup(want) } }
+
+  // ---- pieces ----
   private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-  private fun text(s: String, size: Float = 16f, color: Int = 0xFFE8E9EE.toInt(), bold: Boolean = false) =
-    TextView(this).apply { text = s; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD); setLineSpacing(0f, 1.3f) }
-  private fun button(s: String, onClick: () -> Unit) = Button(this).apply { text = s; isAllCaps = false; textSize = 16f; minHeight = dp(48); setOnClickListener { onClick() } }
-  private fun card() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14))
-    background = GradientDrawable().apply { setColor(0xFF191B22.toInt()); cornerRadius = dp(16).toFloat() }
-    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+  private fun words(s: String, size: Float = 17f, color: Int = SOFT, face: Typeface? = null) = TextView(this).apply {
+    text = s; textSize = size; setTextColor(color); setLineSpacing(0f, if (face == null) 1.32f else 1.08f); face?.let { typeface = it } }
+  private fun lp(w: Int, top: Int = 0) = LinearLayout.LayoutParams(w, -2).apply { topMargin = dp(top) }
+  /** Capsule button. [fill] 0 = outline only. */
+  private fun press(s: String, fill: Int, ink: Int, go: () -> Unit) = Button(this).apply {
+    text = s; isAllCaps = false; textSize = 17f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(ink); stateListAnimator = null
+    minHeight = dp(58); setPadding(dp(26), dp(14), dp(26), dp(14))
+    fun shape(c: Int) = GradientDrawable().apply { cornerRadius = 999f * resources.displayMetrics.density; setColor(c) }
+    background = RippleDrawable(ColorStateList.valueOf(0x33808080), shape(fill).apply { if (fill == 0) setStroke(dp(1), 0x8CFFFFFF.toInt()) }, shape(WHITE))
+    setOnClickListener { go() } }
 
-  private fun render() {
-    val ent = store.entitlement
-    val sv = ScrollView(this).apply { fitsSystemWindows = true }; root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(32), dp(20), dp(32)) }
-    sv.addView(root); setContentView(sv)
-    root.addView(text("Pill", 32f, bold = true))
-    root.addView(text("Live notification pill under your camera. Scores, UPI and more, parsed on your phone.", 16f, 0xFFB4B7C2.toInt()))
+  /** Landscape on top with the live pill in its sky; [body] continues on the same ground. */
+  private fun screen(share: Float, body: LinearLayout) {
+    scene = SceneView(this).apply { scene = sceneOf(shown) }
+    big = TextView(this); stylePill(big, shown, EVENTS[0], true)
+    sky = FrameLayout(this).apply { addView(scene, FrameLayout.LayoutParams(-1, -1))
+      addView(big, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
+    big.scaleX = 1.55f; big.scaleY = 1.55f; big.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    val tall = (resources.displayMetrics.heightPixels * share).toInt()
+    (big.layoutParams as FrameLayout.LayoutParams).topMargin = (tall * .27f).toInt()
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(sky, LinearLayout.LayoutParams(-1, tall)); addView(body, LinearLayout.LayoutParams(-1, -2)) }
+    page = ScrollView(this).apply { addView(col); isFillViewport = true; setBackgroundColor(scene.scene.ground); isVerticalScrollBarEnabled = false }
+    ViewCompat.setOnApplyWindowInsetsListener(page) { _, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      body.setPadding(0, 0, 0, s.bottom + dp(28)); i }
+    setContentView(page) }
 
-    val setup = card()
-    if (!Settings.canDrawOverlays(this)) setup.addView(button("1. Allow display over other apps") {
-      startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) })
-    setup.addView(button("Allow notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
-    root.addView(setup)
+  private val still get() = !ValueAnimator.areAnimatorsEnabled()
+  private val tick = object : Runnable { override fun run() { if (still) return
+    beat = (beat + 1) % EVENTS.size
+    TransitionManager.beginDelayedTransition(sky, ChangeBounds().apply { duration = 420; interpolator = OvershootInterpolator(1.1f) })
+    stylePill(big, shown, EVENTS[beat], EVENTS[beat].isNotEmpty()); page.postDelayed(this, if (EVENTS[beat].isEmpty()) 1100 else 2600) } }
 
-    // Both states side by side: resting (collapsed) and with a live event (expanded).
-    val pt = themeById(previewId)
-    root.addView(text("Preview: ${pt.name}", 16f, bold = true).apply { setPadding(0, dp(20), 0, dp(8)) })
-    root.addView(LinearLayout(this).apply {
-      orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-      addView(TextView(context).also { stylePill(it, pt, "", false) })
-      addView(TextView(context).also { stylePill(it, pt, "₹500 received", true) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
-    }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-    root.addView(button(if (store.selectedId == pt.id) "Applied" else "Apply theme") { apply(pt) }.apply { isEnabled = store.selectedId != pt.id })
+  // ---- first run: one permission per screen, said plainly before Android asks ----
+  private fun setup(n: Int) {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    val side = dp(26); fun add(v: View, top: Int, w: Int = -1) = col.addView(v, lp(w, top).apply { marginStart = side; marginEnd = side })
+    add(words(if (n == 0) "Let Pill sit on top" else "Let Pill read alerts", 28f, WHITE, display).apply { ViewCompat.setAccessibilityHeading(this, true) }, 0)
+    add(words(if (n == 0) "Pill lives beside your camera, above whatever app is open. Android calls this “Display over other apps”."
+      else "Pill reads your notifications to spot payments and live scores. Everything is read on this phone. Nothing is saved, sent or shared."), 12)
+    add(press(if (n == 0) "Allow display over apps" else "Allow notification access", WHITE, 0xFF1A1430.toInt()) { ask(n) }, 24)
+    add(press("Switch greyed out?", 0, WHITE) { help() }, 12)
+    add(press("Look around first", Color.TRANSPARENT, SOFT) { skipped = true; show() }.apply { background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null) }, 4)
+    screen(.50f, col) }
 
-    root.addView(text("Themes", 20f, bold = true).apply { setPadding(0, dp(24), 0, 0) })
-    THEMES.forEach { t -> root.addView(card().apply {
-      val state = when { t.packId == null -> "Free"; ent.canUse(t) -> "Unlocked"; else -> "${PACK_NAMES[t.packId]} · ${billing.price(t.packId) ?: "₹99"}" }
-      addView(text(t.name, 18f, bold = true)); addView(text(state, 16f, if (ent.canUse(t)) 0xFF5EE6B8.toInt() else 0xFFB4B7C2.toInt()))
-      setOnClickListener { previewId = t.id; render() } }) }
+  private fun ask(n: Int) {
+    val exact = if (n == 0) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+      else Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString())
+    runCatching { startActivity(exact) }.onFailure { // some phones only have the list screens
+      runCatching { startActivity(Intent(if (n == 0) Settings.ACTION_MANAGE_OVERLAY_PERMISSION else Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } } }
 
-    root.addView(card().apply {
-      addView(text("Pro", 20f, bold = true))
-      addView(text(if (ent.pro) "You have Pro. Everything is unlocked." else "One-time ${billing.price(PRO_ID) ?: "₹199"}. All themes, forever. No subscription.", 16f, 0xFFB4B7C2.toInt()))
-      if (!ent.pro) addView(button("Get Pro") { billing.buy(this@MainActivity, PRO_ID) }) })
-    root.addView(button("Restore purchases") { billing.sync(); Toast.makeText(this, "Checking Google Play…", Toast.LENGTH_SHORT).show() }.apply {
-      (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10) })
-    billing.message?.let { root.addView(text(it, 16f, 0xFFFFC857.toInt()).apply { setPadding(0, dp(12), 0, 0) }) } }
+  /** Android locks both switches for apps installed from a file until the user allows "restricted settings". */
+  private fun help() = sheet("Unlock the switch") { d, add ->
+    add(words("Android locks this switch when an app was installed from a file instead of the Play Store. To unlock it:"), 12)
+    add(words("1.  Tap the greyed-out switch once\n2.  Open Pill’s app info below\n3.  Tap ⋮ at the top right\n4.  Choose “Allow restricted settings”", 17f, WHITE), 14)
+    add(words("Then come back and try again."), 14)
+    add(press("Open app info", WHITE, 0xFF1A1430.toInt()) { d.dismiss(); startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, 22) }
 
-  /** Locked theme: preview allowed, apply blocked with paywall. */
-  private fun apply(t: PillTheme) { if (store.entitlement.canUse(t)) { store.selectedId = t.id; render() } else paywall(t) }
+  // ---- home ----
+  private inner class Home {
+    val name = words("", 32f, WHITE, display).apply { gravity = Gravity.CENTER; ViewCompat.setAccessibilityHeading(this, true) }
+    val state = words("").apply { gravity = Gravity.CENTER }
+    val use = press("", WHITE, 0xFF1A1430.toInt()) { apply(shown) }
+    val finish = press("Finish setup to see your pill", 0, WHITE) { skipped = false; show() }
+    val caps = THEMES.map { t -> CapsuleView(this@MainActivity, t).apply { isClickable = true; isFocusable = true; setOnClickListener { stage(t) } } }
+    val prices = THEMES.map { words("", 16f).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO } }
+    val proLine = words("").apply { gravity = Gravity.CENTER }
+    val pro = press("", 0xFFFFD27A.toInt(), 0xFF2B1A00.toInt()) { billing.buy(this@MainActivity, PRO_ID) }
+    val note = words("", 16f, 0xFFFFE0A3.toInt()).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+    init {
+      val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }; val side = dp(26)
+      fun add(v: View, top: Int) = col.addView(v, lp(-1, top).apply { marginStart = side; marginEnd = side })
+      add(name, 0); add(state, 6); add(use, 20); add(finish, 12)
+      val row = LinearLayout(this@MainActivity).apply { setPadding(dp(18), 0, dp(18), 0) }
+      THEMES.forEachIndexed { i, t -> row.addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(6), 0, dp(6), 0)
+        addView(caps[i]); addView(words(t.name, 16f, WHITE).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(-2, 8)); addView(prices[i]) }) }
+      col.addView(HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled = false; addView(row) }, lp(-1, 34))
+      add(words("Pill Pro", 24f, WHITE, display).apply { gravity = Gravity.CENTER }, 40); add(proLine, 8); add(pro, 18); add(note, 14)
+      add(press("Restore purchases", 0, WHITE) { billing.sync(); Toast.makeText(this@MainActivity, "Checking Google Play…", Toast.LENGTH_SHORT).show() }, 14)
+      screen(.52f, col); refresh() }
 
-  private fun paywall(t: PillTheme) {
-    val d = BottomSheetDialog(this); val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(24), dp(24), dp(32)) }
-    c.addView(text("${t.name} is locked", 22f, bold = true))
-    c.addView(text("Unlock it with its pack, or get Pro for every theme.", 16f, 0xFFB4B7C2.toInt()))
-    t.packId?.let { id -> c.addView(button("${PACK_NAMES[id]} · ${billing.price(id) ?: "₹99"}") { d.dismiss(); billing.buy(this, id) }) }
-    c.addView(button("Pro, all themes · ${billing.price(PRO_ID) ?: "₹199"}") { d.dismiss(); billing.buy(this, PRO_ID) })
-    c.addView(button("Restore purchases") { d.dismiss(); billing.sync() })
-    d.setContentView(c); d.show() }
+    fun refresh() { val e = store.entitlement
+      name.text = shown.name; val on = store.activeTheme().id == shown.id; val live = overlayOk && readingOk
+      state.text = when { on && live -> "On your screen now"; on -> "Chosen for your pill"; e.canUse(shown) -> "Ready to use"; else -> "Part of the ${PACK_NAMES[shown.packId]}" }
+      use.text = if (e.canUse(shown)) "Use ${shown.name}" else "Unlock ${shown.name}"; use.visibility = if (on) View.GONE else View.VISIBLE
+      finish.visibility = if (live) View.GONE else View.VISIBLE
+      THEMES.forEachIndexed { i, t -> val cost = when { t.packId == null -> "Free"; e.canUse(t) -> "Yours"; else -> billing.price(t.packId) ?: "₹99" }
+        prices[i].text = cost; caps[i].picked = t.id == shown.id; caps[i].locked = !e.canUse(t); caps[i].contentDescription = "${t.name} theme, $cost" }
+      proLine.text = if (e.pro) "You have Pro. Every theme is yours." else "Every theme, now and later. Pay once, keep it forever."
+      pro.text = "Get Pro for ${billing.price(PRO_ID) ?: "₹199"}"; pro.visibility = if (e.pro) View.GONE else View.VISIBLE
+      note.text = billing.message.orEmpty(); note.visibility = if (billing.message == null) View.GONE else View.VISIBLE }
+  }
+
+  /** Put a theme on the stage: the weather changes with it. */
+  private fun stage(t: PillTheme) { if (t.id == shown.id) return
+    val from = scene.scene; val to = sceneOf(t); shown = t; stylePill(big, t, EVENTS[beat], EVENTS[beat].isNotEmpty()); home?.refresh(); page.smoothScrollTo(0, 0)
+    ValueAnimator.ofFloat(0f, 1f).apply { duration = 520; addUpdateListener { val s = blend(from, to, it.animatedValue as Float); scene.scene = s; page.setBackgroundColor(s.ground) }; start() } }
+
+  private fun apply(t: PillTheme) { if (store.entitlement.canUse(t)) { store.selectedId = t.id; home?.refresh() } else paywall(t) }
+
+  private fun paywall(t: PillTheme) = sheet(t.name) { d, add ->
+    add(words("Unlock it with its pack, or get Pro for every theme."), 10)
+    t.packId?.let { id -> add(press("${PACK_NAMES[id]} for ${billing.price(id) ?: "₹99"}", WHITE, 0xFF1A1430.toInt()) { d.dismiss(); billing.buy(this, id) }, 22) }
+    add(press("Pro, every theme, for ${billing.price(PRO_ID) ?: "₹199"}", 0xFFFFD27A.toInt(), 0xFF2B1A00.toInt()) { d.dismiss(); billing.buy(this, PRO_ID) }, 12) }
+
+  private fun sheet(title: String, fill: (BottomSheetDialog, (View, Int) -> Unit) -> Unit) {
+    val d = BottomSheetDialog(this); val g = sceneOf(shown)
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(26), dp(34), dp(26), dp(34))
+      background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(g.near, g.ground)).apply { val r = dp(40).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) } }
+    col.addView(words(title, 24f, WHITE, display).apply { ViewCompat.setAccessibilityHeading(this, true) }); fill(d) { v, top -> col.addView(v, lp(-1, top)) }
+    d.setContentView(col); (col.parent as? ViewGroup)?.setBackgroundColor(Color.TRANSPARENT); d.show() }
 }

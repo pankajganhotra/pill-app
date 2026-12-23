@@ -11,6 +11,8 @@ class Store(ctx: Context) {
   var selectedId: String
     get() = p.getString("theme", DEFAULT_THEME.id)!!
     set(v) { p.edit().putString("theme", v).apply() }
+  /** Wakes the running pill after a permission changes. */
+  fun poke() = p.edit().putLong("poke", System.currentTimeMillis()).apply()
   fun listen(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = p.registerOnSharedPreferenceChangeListener(l)
   fun unlisten(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = p.unregisterOnSharedPreferenceChangeListener(l)
   /** Selected theme, falling back to the default if no longer entitled (e.g. refund). */

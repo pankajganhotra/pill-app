@@ -52,5 +52,6 @@ class PillListener : NotificationListenerService() {
   private fun render(s: String, expanded: Boolean) {
     if (!Settings.canDrawOverlays(this)) return // addView would crash the service
     if (!::store.isInitialized) store = Store(this)
-    stylePill(ensurePill(), store.activeTheme(), s, expanded) }
+    val v = ensurePill(); stylePill(v, store.activeTheme(), s, expanded)
+    if (expanded) { v.scaleX = .6f; v.animate().scaleX(1f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start() } }
 }

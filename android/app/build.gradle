@@ -7,7 +7,7 @@ android {
  namespace 'dev.tvc.pill'; compileSdk 36
  defaultConfig { applicationId 'in.co.thevibecoder.pill'; minSdk 30; targetSdk 36; versionCode((System.getenv('TVC_VERSION_CODE') ?: '1') as int); versionName '1.0.0' }
  signingConfigs { release { if (ks.storeFile) { storeFile file(ks.storeFile); storePassword ks.storePassword; keyAlias ks.keyAlias; keyPassword ks.keyPassword } } }
- buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+ buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
    if (ks.storeFile) signingConfig signingConfigs.release } }
  compileOptions { sourceCompatibility 17; targetCompatibility 17 }
  kotlinOptions { jvmTarget = '17' }

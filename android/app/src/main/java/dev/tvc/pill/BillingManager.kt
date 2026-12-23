@@ -20,7 +20,7 @@ class BillingManager(ctx: Context, private val store: Store, private val onChang
     client.startConnection(object : BillingClientStateListener {
       override fun onBillingSetupFinished(r: BillingResult) {
         if (r.responseCode == BillingClient.BillingResponseCode.OK) { retry = 0; loadDetails(); sync() }
-        else say("Billing unavailable (${r.responseCode})") }
+        else say("Google Play purchases are not available on this phone right now.") }
       override fun onBillingServiceDisconnected() { // reconnect with backoff, max 30 s
         h.postDelayed({ start() }, minOf(30_000L, 1_000L shl minOf(retry++, 5))) } }) }
 
