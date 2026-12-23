@@ -1,0 +1,19 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+// Release signing: android/key.properties, written by the release workflow. No file = unsigned release.
+def ks = new Properties()
+def ksFile = rootProject.file('key.properties')
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+android {
+ namespace 'dev.tvc.pill'; compileSdk 36
+ defaultConfig { applicationId 'in.co.thevibecoder.pill'; minSdk 30; targetSdk 36; versionCode((System.getenv('TVC_VERSION_CODE') ?: '1') as int); versionName '1.0.0' }
+ signingConfigs { release { if (ks.storeFile) { storeFile file(ks.storeFile); storePassword ks.storePassword; keyAlias ks.keyAlias; keyPassword ks.keyPassword } } }
+ buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+   if (ks.storeFile) signingConfig signingConfigs.release } }
+ compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+ kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+ implementation 'com.android.billingclient:billing:8.3.0'
+ implementation 'com.google.android.material:material:1.12.0'
+ testImplementation 'junit:junit:4.13.2'
+}

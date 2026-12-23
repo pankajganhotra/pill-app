@@ -1,0 +1,26 @@
+# Signed AAB on every v* tag (or manual run), via tvc-core's reusable pipeline.
+# Upload to Play turns on once the Play app exists:
+#   gh variable set PLAY_UPLOAD --body true --repo pankajganhotra/pill-app
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      track:
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      notes:
+        type: string
+        default: ""
+jobs:
+  android:
+    uses: pankajganhotra/tvc-core/.github/workflows/android-release.yml@main
+    with:
+      package-name: in.co.thevibecoder.pill
+      framework: gradle
+      track: ${{ inputs.track || 'internal' }}
+      release-notes: ${{ inputs.notes || github.ref_name }}
+      upload: ${{ vars.PLAY_UPLOAD == 'true' }}
+    secrets: inherit
