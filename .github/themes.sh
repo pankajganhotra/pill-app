@@ -14,7 +14,7 @@ for t in obsidian chai monsoon mint gulal arcade; do
   adb shell am start -W -n $P/dev.tvc.pill.MainActivity >/dev/null; sleep 3
   adb shell input keyevent HOME; sleep 2
   snap "$t-1-resting"
-  adb shell "cmd notification post -t Bank pay 'Rs.500 received from Asha'"; sleep 3; snap "$t-2-live-upi"
-  adb shell "cmd notification post -t Cricket cr 'IND 187/4 (32.1 overs)'"; sleep 3; snap "$t-3-live-cricket"
+  adb shell "cmd notification post -t Bank pay$t 'Rs.500 received from Asha'"; sleep 4; snap "$t-2-live-upi"
+  adb shell "cmd notification post -t Cricket cr$t 'IND 187/4 (32.1 overs)'"; sleep 3; snap "$t-3-live-cricket"
   adb shell "cmd notification cancel pay" 2>/dev/null || true
 done
